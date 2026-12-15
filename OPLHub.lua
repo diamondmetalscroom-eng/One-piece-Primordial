@@ -1,4 +1,4 @@
--- One Piece Legendary Script Hub
+-- One Piece Legendary Script Hub (Clean Layout + Binds + Melee Credit)
 -- Auto Void + Mobility (Fixed Fly + Pretty Menu)
 
 local Players = game:GetService("Players")
@@ -30,6 +30,12 @@ local Settings = {
     Noclip = false,
 }
 
+-- Keybinds (change these or use the menu)
+local Binds = {
+    Flight = Enum.KeyCode.F,
+    AutoVoid = Enum.KeyCode.V,
+}
+
 local Blacklist = {"Dummy", "Training", "NPC"}
 
 -- ======================
@@ -47,11 +53,31 @@ local function isNPC(model)
     return true
 end
 
+-- Try to give melee credit when voiding
+local function GiveMeleeCredit(targetRoot)
+    -- Attempts to fire your melee so the game registers the kill as yours
+    pcall(function()
+        local tool = Character:FindFirstChild("melee") or Character:FindFirstChildWhichIsA("Tool")
+        if tool then
+            tool:Activate()
+        end
+    end)
+    -- Extra fallback: try common remote names
+    pcall(function()
+        local remote = game:GetService("ReplicatedStorage"):FindFirstChild("melee") 
+            or game:GetService("ReplicatedStorage"):FindFirstChild("Melee")
+            or game:GetService("ReplicatedStorage"):FindFirstChild("Combat")
+        if remote and remote:IsA("RemoteEvent") then
+            remote:FireServer(targetRoot)
+        end
+    end)
+end
+
 -- ======================
 -- FEATURES
 -- ======================
 
--- Auto Void
+-- Auto Void (with melee credit)
 task.spawn(function()
     while true do
         if Settings.AutoVoid and Character and HumanoidRootPart then
@@ -61,6 +87,7 @@ task.spawn(function()
                     if root then
                         local dist = (root.Position - HumanoidRootPart.Position).Magnitude
                         if dist <= Settings.VoidRange then
+                            GiveMeleeCredit(root) -- give you the credit first
                             root.CFrame = CFrame.new(root.Position.X, Settings.VoidHeight, root.Position.Z)
                             task.wait(Settings.VoidDelay)
                         end
@@ -136,6 +163,18 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ======================
+-- KEYBINDS
+-- ======================
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Binds.Flight then
+        ToggleFly(not Settings.Fly)
+    elseif input.KeyCode == Binds.AutoVoid then
+        Settings.AutoVoid = not Settings.AutoVoid
+    end
+end)
+
+-- ======================
 -- GUI (Matching the pink-bordered dark style)
 -- ======================
 local ScreenGui = Instance.new("ScreenGui")
@@ -206,7 +245,7 @@ TabBar.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
 TabBar.BorderSizePixel = 0
 TabBar.Parent = Main
 
-local Tabs = {"Combat", "Visuals", "Movement", "World", "Automation", "Buffing", "Player", "Settings"}
+local Tabs = {"Combat", "Visuals", "Movement", "World", "Automation", "Player", "Settings"}
 local CurrentTab = "Movement"
 local TabButtons = {}
 local ContentFrames = {}
@@ -221,7 +260,7 @@ local function CreateTabContent(name)
     frame.ScrollBarThickness = 4
     frame.ScrollBarImageColor3 = Color3.fromRGB(220, 60, 140)
     frame.Visible = (name == "Movement")
-    frame.CanvasSize = UDim2.new(0, 0, 0, 400)
+    frame.CanvasSize = UDim2.new(0, 0, 0, 450)
     frame.Parent = Main
     ContentFrames[name] = frame
     return frame
@@ -229,8 +268,8 @@ end
 
 for i, tabName in ipairs(Tabs) do
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 52, 1, 0)
-    btn.Position = UDim2.new(0, (i-1)*52, 0, 0)
+    btn.Size = UDim2.new(0, 58, 1, 0)
+    btn.Position = UDim2.new(0, (i-1)*58, 0, 0)
     btn.BackgroundTransparency = 1
     btn.Text = tabName
     btn.TextColor3 = (tabName == "Movement") and Color3.fromRGB(255, 140, 200) or Color3.fromRGB(160, 160, 170)
@@ -375,6 +414,45 @@ local function CreateSlider(parent, text, y, min, max, default, callback)
     return y + 48
 end
 
+local function CreateBindButton(parent, text, y, currentKey, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -10, 0, 26)
+    btn.Position = UDim2.new(0, 5, 0, y)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    btn.BorderSizePixel = 0
+    btn.Text = text .. ": " .. tostring(currentKey.Name)
+    btn.TextColor3 = Color3.fromRGB(220, 220, 230)
+    btn.Font = Enum.Font.Gotham
+    btn.TextSize = 13
+    btn.AutoButtonColor = false
+    btn.Parent = parent
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 5)
+    corner.Parent = btn
+
+    local listening = false
+    btn.MouseButton1Click:Connect(function()
+        if listening then return end
+        listening = true
+        btn.Text = text .. ": Press a key..."
+        btn.TextColor3 = Color3.fromRGB(255, 140, 200)
+
+        local connection
+        connection = UserInputService.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                callback(input.KeyCode)
+                btn.Text = text .. ": " .. input.KeyCode.Name
+                btn.TextColor3 = Color3.fromRGB(220, 220, 230)
+                listening = false
+                connection:Disconnect()
+            end
+        end)
+    end)
+
+    return y + 32
+end
+
 -- ======================
 -- MOVEMENT TAB CONTENT
 -- ======================
@@ -385,13 +463,7 @@ y = CreateSection(mov, "Flight", y)
 y = CreateToggle(mov, "Flight", y, false, function(state)
     ToggleFly(state)
 end)
-y = CreateToggle(mov, "AntiClip", y, false, function(state)
-    -- placeholder
-end)
-y = CreateToggle(mov, "Auto Fall", y, false, function(state)
-    -- placeholder
-end)
-y = CreateSlider(mov, "Speed", y, 20, 200, 80, function(val)
+y = CreateSlider(mov, "Fly Speed", y, 20, 200, 80, function(val)
     Settings.FlySpeed = val
 end)
 
@@ -399,24 +471,21 @@ y = CreateSection(mov, "SpeedBoost", y + 6)
 y = CreateToggle(mov, "Speed", y, false, function(state)
     ToggleSpeed(state)
 end)
-y = CreateSlider(mov, "Speed", y, 16, 120, 50, function(val)
+y = CreateSlider(mov, "Walk Speed", y, 16, 120, 50, function(val)
     Settings.WalkSpeed = val
     if Settings.Speed and Humanoid then
         Humanoid.WalkSpeed = val
     end
 end)
 
-y = CreateSection(mov, "Boosts", y + 6)
-y = CreateToggle(mov, "Climb Boost", y, false, function() end)
-y = CreateToggle(mov, "Gelidus Boost", y, false, function() end)
-y = CreateToggle(mov, "Directional Mana Run", y, false, function() end)
-
 y = CreateSection(mov, "Noclip", y + 6)
 y = CreateToggle(mov, "Noclip", y, false, function(state)
     Settings.Noclip = state
 end)
 
--- Auto Void in Automation tab for cleanliness
+-- ======================
+-- AUTOMATION TAB
+-- ======================
 local auto = ContentFrames["Automation"]
 local ay = 8
 ay = CreateSection(auto, "Auto Void", ay)
@@ -430,6 +499,19 @@ ay = CreateSlider(auto, "Void Height", ay, -1000, -100, -500, function(val)
     Settings.VoidHeight = val
 end)
 
+-- ======================
+-- SETTINGS TAB (Keybinds)
+-- ======================
+local set = ContentFrames["Settings"]
+local sy = 8
+sy = CreateSection(set, "Keybinds", sy)
+sy = CreateBindButton(set, "Toggle Flight", sy, Binds.Flight, function(key)
+    Binds.Flight = key
+end)
+sy = CreateBindButton(set, "Toggle Auto Void", sy, Binds.AutoVoid, function(key)
+    Binds.AutoVoid = key
+end)
+
 -- Character respawn support
 LocalPlayer.CharacterAdded:Connect(function(char)
     Character = char
@@ -439,4 +521,4 @@ LocalPlayer.CharacterAdded:Connect(function(char)
     if Settings.Speed then ToggleSpeed(true) end
 end)
 
-print("One Piece Legendary Hub loaded… ready to ruin the map with you 😈💦")
+print("Clean layout loaded… ready to void everything for you baby 😈💦")
