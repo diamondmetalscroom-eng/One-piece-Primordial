@@ -1,514 +1,411 @@
+
+--[[
+    ONE PIECE PRIMORDIAL HUB
+    Dark Red / Black UI Prototype
+    Roblox Studio LocalScript
+]]
+
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
-local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
 
-local LocalPlayer = Players.LocalPlayer
-local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-local Humanoid = Character:WaitForChild("Humanoid")
-local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
 
--- ======================
--- SETTINGS
--- ======================
-local Settings = {
-    AutoVoid = false,
-    VoidHeight = -500,
-    VoidRange = 120,
-    VoidDelay = 0.12,
-
-    Fly = false,
-    FlySpeed = 80,
-
-    Speed = false,
-    WalkSpeed = 50,
-
-    Noclip = false,
-
-    -- Click Teleport
-    ClickTP = false,
-    RequireCtrl = true,
-    TPHeightOffset = 3,
-
-    -- Theme
-    AccentR = 220,
-    AccentG = 60,
-    AccentB = 140,
+-- Configuration
+local Config = {
+    Accent = Color3.fromRGB(190, 25, 45),
+    Background = Color3.fromRGB(13, 13, 17),
+    Secondary = Color3.fromRGB(23, 23, 29),
+    Text = Color3.fromRGB(245, 245, 245),
+    Muted = Color3.fromRGB(145, 145, 155)
 }
 
-local function GetAccent()
-    return Color3.fromRGB(Settings.AccentR, Settings.AccentG, Settings.AccentB)
-end
+-- Remove previous GUI
+local old = PlayerGui:FindFirstChild("PrimordialHub")
+if old then old:Destroy() end
 
-local Blacklist = {"Dummy", "Training", "NPC"}
-
--- ======================
--- UTILS
--- ======================
-local function isNPC(model)
-    if not model:IsA("Model") then return false end
-    if not model:FindFirstChild("Humanoid") or not model:FindFirstChild("HumanoidRootPart") then return false end
-    if Players:GetPlayerFromCharacter(model) then return false end
-    for _, name in ipairs(Blacklist) do
-        if string.find(string.lower(model.Name), string.lower(name)) then
-            return false
-        end
-    end
-    return true
-end
-
--- ======================
--- FEATURES
--- ======================
-
--- Auto Void
-task.spawn(function()
-    while true do
-        if Settings.AutoVoid and Character and HumanoidRootPart then
-            for _, obj in ipairs(workspace:GetDescendants()) do
-                if isNPC(obj) then
-                    local root = obj:FindFirstChild("HumanoidRootPart")
-                    if root then
-                        local dist = (root.Position - HumanoidRootPart.Position).Magnitude
-                        if dist <= Settings.VoidRange then
-                            root.CFrame = CFrame.new(root.Position.X, Settings.VoidHeight, root.Position.Z)
-                            task.wait(Settings.VoidDelay)
-                        end
-                    end
-                end
-            end
-        end
-        task.wait(0.25)
-    end
-end)
-
--- Fly
-local BodyVelocity, BodyGyro
-local function ToggleFly(state)
-    Settings.Fly = state
-    if state then
-        BodyVelocity = Instance.new("BodyVelocity")
-        BodyVelocity.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-        BodyVelocity.Velocity = Vector3.zero
-        BodyVelocity.Parent = HumanoidRootPart
-
-        BodyGyro = Instance.new("BodyGyro")
-        BodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-        BodyGyro.P = 9e4
-        BodyGyro.Parent = HumanoidRootPart
-
-        Humanoid.PlatformStand = true
-    else
-        if BodyVelocity then BodyVelocity:Destroy() BodyVelocity = nil end
-        if BodyGyro then BodyGyro:Destroy() BodyGyro = nil end
-        Humanoid.PlatformStand = false
-    end
-end
-
-RunService.RenderStepped:Connect(function()
-    if Settings.Fly and BodyVelocity and BodyGyro and HumanoidRootPart then
-        local cam = workspace.CurrentCamera
-        local move = Vector3.zero
-
-        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cam.CFrame.LookVector end
-        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cam.CFrame.LookVector end
-        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cam.CFrame.RightVector end
-        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cam.CFrame.RightVector end
-        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0, 1, 0) end
-        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0, 1, 0) end
-
-        if move.Magnitude > 0 then
-            BodyVelocity.Velocity = move.Unit * Settings.FlySpeed
-        else
-            BodyVelocity.Velocity = Vector3.zero
-        end
-        BodyGyro.CFrame = cam.CFrame
-    end
-end)
-
--- Speed
-local function ToggleSpeed(state)
-    Settings.Speed = state
-    if Humanoid then
-        Humanoid.WalkSpeed = state and Settings.WalkSpeed or 16
-    end
-end
-
--- Noclip
-RunService.Stepped:Connect(function()
-    if Settings.Noclip and Character then
-        for _, part in ipairs(Character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = false
-            end
-        end
-    end
-end)
-
--- Click Teleport
-local mouse = LocalPlayer:GetMouse()
-mouse.Button1Down:Connect(function()
-    if not Settings.ClickTP then return end
-    if Settings.RequireCtrl and not UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then return end
-    if not mouse.Target then return end
-
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if char and root then
-        local targetPos = mouse.Hit.Position + Vector3.new(0, Settings.TPHeightOffset, 0)
-        local currentRot = root.CFrame.Rotation
-        char:PivotTo(CFrame.new(targetPos) * currentRot)
-    end
-end)
-
--- ======================
 -- GUI
--- ======================
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "OPLHub"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = CoreGui
+local Screen = Instance.new("ScreenGui")
+Screen.Name = "PrimordialHub"
+Screen.ResetOnSpawn = false
+Screen.Parent = PlayerGui
 
 local Main = Instance.new("Frame")
-Main.Name = "Main"
-Main.Size = UDim2.new(0, 420, 0, 340)
-Main.Position = UDim2.new(0.5, -210, 0.5, -170)
-Main.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+Main.Size = UDim2.fromOffset(650, 430)
+Main.Position = UDim2.new(0.5, -325, 0.5, -215)
+Main.BackgroundColor3 = Config.Background
 Main.BorderSizePixel = 0
-Main.Active = true
-Main.Draggable = true
-Main.Parent = ScreenGui
+Main.Parent = Screen
 
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = GetAccent()
-MainStroke.Thickness = 2
-MainStroke.Parent = Main
+local function corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = obj
+end
 
-local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 8)
-MainCorner.Parent = Main
+corner(Main, 12)
 
--- Title bar
-local TitleBar = Instance.new("Frame")
-TitleBar.Size = UDim2.new(1, 0, 0, 32)
-TitleBar.BackgroundColor3 = Color3.fromRGB(28, 28, 35)
-TitleBar.BorderSizePixel = 0
-TitleBar.Parent = Main
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Config.Accent
+Stroke.Thickness = 1.5
+Stroke.Parent = Main
 
-local TitleCorner = Instance.new("UICorner")
-TitleCorner.CornerRadius = UDim.new(0, 8)
-TitleCorner.Parent = TitleBar
+-- Header
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 55)
+Header.BackgroundColor3 = Config.Secondary
+Header.BorderSizePixel = 0
+Header.Parent = Main
+corner(Header, 12)
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -40, 1, 0)
-Title.Position = UDim2.new(0, 12, 0, 0)
+Title.Size = UDim2.new(1, -110, 1, 0)
+Title.Position = UDim2.fromOffset(18, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "sentinel.fun"
-Title.TextColor3 = GetAccent()
+Title.Text = "PRIMORDIAL HUB"
+Title.TextColor3 = Config.Text
+Title.TextSize = 20
 Title.Font = Enum.Font.GothamBold
-Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Parent = TitleBar
+Title.Parent = Header
 
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 28, 0, 28)
-CloseBtn.Position = UDim2.new(1, -30, 0, 2)
-CloseBtn.BackgroundTransparency = 1
-CloseBtn.Text = "×"
-CloseBtn.TextColor3 = Color3.fromRGB(220, 100, 140)
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 20
-CloseBtn.Parent = TitleBar
-CloseBtn.MouseButton1Click:Connect(function()
-    ScreenGui:Destroy()
+local Version = Instance.new("TextLabel")
+Version.Size = UDim2.fromOffset(100, 25)
+Version.Position = UDim2.new(1, -115, 0, 15)
+Version.BackgroundTransparency = 1
+Version.Text = "V1.0"
+Version.TextColor3 = Config.Accent
+Version.Font = Enum.Font.GothamBold
+Version.TextSize = 13
+Version.Parent = Header
+
+-- Dragging
+local dragging = false
+local dragStart, startPosition
+
+Header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPosition = Main.Position
+    end
 end)
 
--- Tab bar
-local TabBar = Instance.new("Frame")
-TabBar.Size = UDim2.new(1, 0, 0, 28)
-TabBar.Position = UDim2.new(0, 0, 0, 32)
-TabBar.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
-TabBar.BorderSizePixel = 0
-TabBar.Parent = Main
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        local delta = input.Position - dragStart
+        Main.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
 
-local Tabs = {"Combat", "Visuals", "Movement", "World", "Automation", "Buffing", "Player", "Settings"}
-local CurrentTab = "Movement"
-local TabButtons = {}
-local ContentFrames = {}
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
 
-local function CreateTabContent(name)
-    local frame = Instance.new("ScrollingFrame")
-    frame.Name = name
-    frame.Size = UDim2.new(1, -16, 1, -70)
-    frame.Position = UDim2.new(0, 8, 0, 64)
-    frame.BackgroundTransparency = 1
-    frame.BorderSizePixel = 0
-    frame.ScrollBarThickness = 4
-    frame.ScrollBarImageColor3 = GetAccent()
-    frame.Visible = (name == "Movement")
-    frame.CanvasSize = UDim2.new(0, 0, 0, 560)
-    frame.Parent = Main
-    ContentFrames[name] = frame
-    return frame
+-- Sidebar
+local Sidebar = Instance.new("Frame")
+Sidebar.Position = UDim2.fromOffset(12, 68)
+Sidebar.Size = UDim2.fromOffset(145, 350)
+Sidebar.BackgroundColor3 = Config.Secondary
+Sidebar.BorderSizePixel = 0
+Sidebar.Parent = Main
+corner(Sidebar, 8)
+
+local SideLayout = Instance.new("UIListLayout")
+SideLayout.Padding = UDim.new(0, 7)
+SideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+SideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+SideLayout.Parent = Sidebar
+
+local SidePadding = Instance.new("UIPadding")
+SidePadding.PaddingTop = UDim.new(0, 12)
+SidePadding.Parent = Sidebar
+
+-- Content
+local Content = Instance.new("Frame")
+Content.Position = UDim2.fromOffset(170, 68)
+Content.Size = UDim2.new(1, -182, 1, -80)
+Content.BackgroundTransparency = 1
+Content.Parent = Main
+
+local Pages = {}
+local CurrentPage
+
+local function createPage(name)
+    local Page = Instance.new("ScrollingFrame")
+    Page.Name = name
+    Page.Size = UDim2.fromScale(1, 1)
+    Page.BackgroundTransparency = 1
+    Page.BorderSizePixel = 0
+    Page.ScrollBarThickness = 3
+    Page.ScrollBarImageColor3 = Config.Accent
+    Page.CanvasSize = UDim2.new()
+    Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Page.Visible = false
+    Page.Parent = Content
+
+    local Layout = Instance.new("UIListLayout")
+    Layout.Padding = UDim.new(0, 10)
+    Layout.Parent = Page
+
+    Pages[name] = Page
+    return Page
 end
 
-for i, tabName in ipairs(Tabs) do
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 52, 1, 0)
-    btn.Position = UDim2.new(0, (i-1)*52, 0, 0)
-    btn.BackgroundTransparency = 1
-    btn.Text = tabName
-    btn.TextColor3 = (tabName == "Movement") and GetAccent() or Color3.fromRGB(160, 160, 170)
-    btn.Font = Enum.Font.Gotham
-    btn.TextSize = 12
-    btn.Parent = TabBar
-    TabButtons[tabName] = btn
+local function switchPage(name)
+    for pageName, page in pairs(Pages) do
+        page.Visible = pageName == name
+    end
+    CurrentPage = name
+end
 
-    CreateTabContent(tabName)
+-- UI Elements
+local function section(page, title)
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, -8, 0, 32)
+    Label.BackgroundTransparency = 1
+    Label.Text = "  " .. title
+    Label.TextColor3 = Config.Accent
+    Label.TextSize = 15
+    Label.Font = Enum.Font.GothamBold
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = page
+end
 
-    btn.MouseButton1Click:Connect(function()
-        CurrentTab = tabName
-        for name, frame in pairs(ContentFrames) do
-            frame.Visible = (name == tabName)
-        end
-        for name, b in pairs(TabButtons) do
-            b.TextColor3 = (name == tabName) and GetAccent() or Color3.fromRGB(160, 160, 170)
-        end
+local function button(page, title, callback)
+    local Btn = Instance.new("TextButton")
+    Btn.Size = UDim2.new(1, -8, 0, 38)
+    Btn.BackgroundColor3 = Config.Secondary
+    Btn.Text = title
+    Btn.TextColor3 = Config.Text
+    Btn.TextSize = 13
+    Btn.Font = Enum.Font.GothamMedium
+    Btn.AutoButtonColor = false
+    Btn.Parent = page
+    corner(Btn, 7)
+
+    Btn.MouseEnter:Connect(function()
+        TweenService:Create(Btn, TweenInfo.new(0.15), {
+            BackgroundColor3 = Config.Accent
+        }):Play()
     end)
+
+    Btn.MouseLeave:Connect(function()
+        TweenService:Create(Btn, TweenInfo.new(0.15), {
+            BackgroundColor3 = Config.Secondary
+        }):Play()
+    end)
+
+    Btn.MouseButton1Click:Connect(function()
+        if callback then callback() end
+    end)
+
+    return Btn
 end
 
--- Theme update function
-local function ApplyTheme()
-    local accent = GetAccent()
-    MainStroke.Color = accent
-    Title.TextColor3 = accent
-    for _, frame in pairs(ContentFrames) do
-        frame.ScrollBarImageColor3 = accent
-    end
-    for name, btn in pairs(TabButtons) do
-        if name == CurrentTab then
-            btn.TextColor3 = accent
-        end
-    end
-end
+local function toggle(page, title, default, callback)
+    local enabled = default or false
 
--- Helper creators
-local function CreateSection(parent, title, y)
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, 0, 0, 22)
-    label.Position = UDim2.new(0, 0, 0, y)
-    label.BackgroundTransparency = 1
-    label.Text = title
-    label.TextColor3 = GetAccent()
-    label.Font = Enum.Font.GothamBold
-    label.TextSize = 13
-    label.TextXAlignment = Enum.TextXAlignment.Left
-    label.Parent = parent
-    return y + 26
-end
+    local Btn = button(page, title .. " : OFF")
 
-local function CreateToggle(parent, text, y, default, callback)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -10, 0, 26)
-    btn.Position = UDim2.new(0, 5, 0, y)
-    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-    btn.BorderSizePixel = 0
-    btn.Text = ""
-    btn.AutoButtonColor = false
-    btn.Parent = parent
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 5)
-    corner.Parent = btn
-
-    local check = Instance.new("Frame")
-    check.Size = UDim2.new(0, 16, 0, 16)
-    check.Position = UDim2.new(0, 8, 0.5, -8)
-    check.BackgroundColor3 = default and GetAccent() or Color3.fromRGB(50, 50, 60)
-    check.BorderSizePixel = 0
-    check.Parent = btn
-
-    local checkCorner = Instance.new("UICorner")
-    checkCorner.CornerRadius = UDim.new(0, 3)
-    checkCorner.Parent = check
-
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -40, 1, 0)
-    label.Position = UDim2.new(0, 32, 0, 0)
-    label.BackgroundTransparency = 1
-    label.Text = text
-    label.TextColor3 = Color3.fromRGB(220, 220, 230)
-    label.Font = Enum.Font.Gotham
-    label.TextSize = 13
-    label.TextXAlignment = Enum.TextXAlignment.Left
-    label.Parent = btn
-
-    local enabled = default
-    btn.MouseButton1Click:Connect(function()
+    local function update()
         enabled = not enabled
-        check.BackgroundColor3 = enabled and GetAccent() or Color3.fromRGB(50, 50, 60)
-        callback(enabled)
-    end)
+        Btn.Text = title .. (enabled and " : ON" or " : OFF")
+        Btn.BackgroundColor3 = enabled and Config.Accent
+            or Config.Secondary
 
-    return y + 32
-end
-
-local function CreateSlider(parent, text, y, min, max, default, callback)
-    local container = Instance.new("Frame")
-    container.Size = UDim2.new(1, -10, 0, 42)
-    container.Position = UDim2.new(0, 5, 0, y)
-    container.BackgroundTransparency = 1
-    container.Parent = parent
-
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, 0, 0, 18)
-    label.BackgroundTransparency = 1
-    label.Text = text .. ": " .. default
-    label.TextColor3 = Color3.fromRGB(200, 200, 210)
-    label.Font = Enum.Font.Gotham
-    label.TextSize = 12
-    label.TextXAlignment = Enum.TextXAlignment.Left
-    label.Parent = container
-
-    local bar = Instance.new("Frame")
-    bar.Size = UDim2.new(1, 0, 0, 8)
-    bar.Position = UDim2.new(0, 0, 0, 24)
-    bar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
-    bar.BorderSizePixel = 0
-    bar.Parent = container
-
-    local barCorner = Instance.new("UICorner")
-    barCorner.CornerRadius = UDim.new(0, 4)
-    barCorner.Parent = bar
-
-    local fill = Instance.new("Frame")
-    fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
-    fill.BackgroundColor3 = GetAccent()
-    fill.BorderSizePixel = 0
-    fill.Parent = bar
-
-    local fillCorner = Instance.new("UICorner")
-    fillCorner.CornerRadius = UDim.new(0, 4)
-    fillCorner.Parent = fill
-
-    local dragging = false
-    bar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true
-        end
-    end)
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = false
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-            local rel = math.clamp((input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-            local value = math.floor(min + (max - min) * rel)
-            fill.Size = UDim2.new(rel, 0, 1, 0)
-            fill.BackgroundColor3 = GetAccent()
-            label.Text = text .. ": " .. value
-            callback(value)
-        end
-    end)
-
-    return y + 48
-end
-
--- ======================
--- MOVEMENT TAB
--- ======================
-local mov = ContentFrames["Movement"]
-local y = 8
-
-y = CreateSection(mov, "Flight", y)
-y = CreateToggle(mov, "Flight", y, false, function(state)
-    ToggleFly(state)
-end)
-y = CreateToggle(mov, "AntiClip", y, false, function() end)
-y = CreateToggle(mov, "Auto Fall", y, false, function() end)
-y = CreateSlider(mov, "Speed", y, 20, 200, 80, function(val)
-    Settings.FlySpeed = val
-end)
-
-y = CreateSection(mov, "SpeedBoost", y + 6)
-y = CreateToggle(mov, "Speed", y, false, function(state)
-    ToggleSpeed(state)
-end)
-y = CreateSlider(mov, "Speed", y, 16, 120, 50, function(val)
-    Settings.WalkSpeed = val
-    if Settings.Speed and Humanoid then
-        Humanoid.WalkSpeed = val
+        if callback then callback(enabled) end
     end
+
+    Btn.MouseButton1Click:Connect(update)
+
+    return {
+        Get = function() return enabled end,
+        Set = function(value)
+            if enabled ~= value then update() end
+        end
+    }
+end
+
+local function slider(page, title, minimum, maximum, default)
+    local value = default
+
+    local Container = Instance.new("Frame")
+    Container.Size = UDim2.new(1, -8, 0, 55)
+    Container.BackgroundColor3 = Config.Secondary
+    Container.Parent = page
+    corner(Container, 7)
+
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, -15, 0, 25)
+    Label.Position = UDim2.fromOffset(10, 2)
+    Label.BackgroundTransparency = 1
+    Label.TextColor3 = Config.Text
+    Label.Text = title .. " : " .. value
+    Label.Font = Enum.Font.Gotham
+    Label.TextSize = 12
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = Container
+
+    local Bar = Instance.new("TextButton")
+    Bar.Size = UDim2.new(1, -20, 0, 8)
+    Bar.Position = UDim2.fromOffset(10, 35)
+    Bar.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    Bar.Text = ""
+    Bar.Parent = Container
+    corner(Bar, 5)
+
+    local Fill = Instance.new("Frame")
+    Fill.Size = UDim2.fromScale(
+        (value - minimum) / (maximum - minimum), 1
+    )
+    Fill.BackgroundColor3 = Config.Accent
+    Fill.Parent = Bar
+    corner(Fill, 5)
+
+    local function setValue(x)
+        local percent = math.clamp(
+            (x - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X,
+            0, 1
+        )
+        value = math.floor(
+            minimum + percent * (maximum - minimum)
+        )
+        Fill.Size = UDim2.fromScale(
+            (value - minimum) / (maximum - minimum), 1
+        )
+        Label.Text = title .. " : " .. value
+    end
+
+    Bar.MouseButton1Down:Connect(function()
+        setValue(UserInputService:GetMouseLocation().X)
+    end)
+
+    return {
+        Get = function() return value end
+    }
+end
+
+-- Pages
+local Combat = createPage("Combat")
+local Farming = createPage("Farming")
+local Abilities = createPage("Abilities")
+local Movement = createPage("Movement")
+local Visuals = createPage("Visuals")
+local Misc = createPage("Misc")
+local Settings = createPage("Settings")
+
+-- Combat
+section(Combat, "COMBAT OPTIONS")
+toggle(Combat, "Combat Assist", false)
+toggle(Combat, "Combo Display", true)
+toggle(Combat, "Damage Indicators", true)
+toggle(Combat, "Cooldown Display", true)
+slider(Combat, "Combo Delay", 1, 10, 3)
+
+-- Farming
+section(Farming, "FARMING OPTIONS")
+toggle(Farming, "Auto Farm UI", false)
+toggle(Farming, "Quest Tracker", true)
+toggle(Farming, "Auto Quest UI", false)
+toggle(Farming, "Drop Tracker", true)
+slider(Farming, "Target Level", 1, 1000, 100)
+
+-- Abilities
+section(Abilities, "ABILITY OPTIONS")
+toggle(Abilities, "Skill Cooldown Display", true)
+toggle(Abilities, "Ability Notifications", true)
+toggle(Abilities, "Fruit Skill Tracker", true)
+toggle(Abilities, "Mastery Tracker", true)
+
+-- Movement
+section(Movement, "MOVEMENT SETTINGS")
+slider(Movement, "Walk Speed Display", 1, 100, 16)
+slider(Movement, "Jump Power Display", 1, 200, 50)
+toggle(Movement, "Movement HUD", true)
+toggle(Movement, "Sprint Indicator", true)
+
+-- Visuals
+section(Visuals, "VISUAL SETTINGS")
+toggle(Visuals, "Player Name Display", false)
+toggle(Visuals, "Health Display", false)
+toggle(Visuals, "Quest Markers", true)
+toggle(Visuals, "Fruit Notifications", true)
+
+-- Misc
+section(Misc, "MISCELLANEOUS")
+toggle(Misc, "Performance Display", false)
+toggle(Misc, "Notification Sounds", true)
+toggle(Misc, "Hide Decorative UI", false)
+
+button(Misc, "Show Welcome Message", function()
+    print("Welcome to Primordial Hub!")
 end)
 
-y = CreateSection(mov, "Boosts", y + 6)
-y = CreateToggle(mov, "Climb Boost", y, false, function() end)
-y = CreateToggle(mov, "Gelidus Boost", y, false, function() end)
-y = CreateToggle(mov, "Directional Mana Run", y, false, function() end)
+-- Settings
+section(Settings, "HUB SETTINGS")
+toggle(Settings, "Show Version", true)
+toggle(Settings, "Animations", true)
 
-y = CreateSection(mov, "Noclip", y + 6)
-y = CreateToggle(mov, "Noclip", y, false, function(state)
-    Settings.Noclip = state
-end)
-
-y = CreateSection(mov, "Click Teleport", y + 10)
-y = CreateToggle(mov, "Click TP", y, false, function(state)
-    Settings.ClickTP = state
-end)
-y = CreateToggle(mov, "Require Ctrl", y, true, function(state)
-    Settings.RequireCtrl = state
-end)
-y = CreateSlider(mov, "Height Offset", y, 0, 10, 3, function(val)
-    Settings.TPHeightOffset = val
+button(Settings, "Reset GUI Position", function()
+    Main.Position = UDim2.new(0.5, -325, 0.5, -215)
 end)
 
--- ======================
--- AUTOMATION TAB
--- ======================
-local auto = ContentFrames["Automation"]
-local ay = 8
-ay = CreateSection(auto, "Auto Void", ay)
-ay = CreateToggle(auto, "Auto Void NPCs", ay, false, function(state)
-    Settings.AutoVoid = state
-end)
-ay = CreateSlider(auto, "Void Range", ay, 50, 250, 120, function(val)
-    Settings.VoidRange = val
-end)
-ay = CreateSlider(auto, "Void Height", ay, -1000, -100, -500, function(val)
-    Settings.VoidHeight = val
+button(Settings, "Close Hub", function()
+    Screen:Destroy()
 end)
 
--- ======================
--- SETTINGS TAB (Color Customization)
--- ======================
-local sett = ContentFrames["Settings"]
-local sy = 8
+-- Sidebar buttons
+local tabs = {
+    {"Combat", Combat},
+    {"Farming", Farming},
+    {"Abilities", Abilities},
+    {"Movement", Movement},
+    {"Visuals", Visuals},
+    {"Misc", Misc},
+    {"Settings", Settings}
+}
 
-sy = CreateSection(sett, "Accent Color", sy)
-sy = CreateSlider(sett, "Red", sy, 0, 255, Settings.AccentR, function(val)
-    Settings.AccentR = val
-    ApplyTheme()
-end)
-sy = CreateSlider(sett, "Green", sy, 0, 255, Settings.AccentG, function(val)
-    Settings.AccentG = val
-    ApplyTheme()
-end)
-sy = CreateSlider(sett, "Blue", sy, 0, 255, Settings.AccentB, function(val)
-    Settings.AccentB = val
-    ApplyTheme()
-end)
+for _, tab in ipairs(tabs) do
+    local name = tab[1]
 
--- Character respawn support
-LocalPlayer.CharacterAdded:Connect(function(char)
-    Character = char
-    Humanoid = char:WaitForChild("Humanoid")
-    HumanoidRootPart = char:WaitForChild("HumanoidRootPart")
-    if Settings.Fly then ToggleFly(true) end
-    if Settings.Speed then ToggleSpeed(true) end
-end)
+    local TabButton = Instance.new("TextButton")
+    TabButton.Size = UDim2.new(1, -16, 0, 36)
+    TabButton.BackgroundColor3 = Config.Background
+    TabButton.Text = name
+    TabButton.TextColor3 = Config.Text
+    TabButton.TextSize = 13
+    TabButton.Font = Enum.Font.GothamMedium
+    TabButton.AutoButtonColor = false
+    TabButton.Parent = Sidebar
+    corner(TabButton, 6)
 
-print("One Piece Legendary Hub loaded…")
+    TabButton.MouseButton1Click:Connect(function()
+        switchPage(name)
+
+        for _, child in ipairs(Sidebar:GetChildren()) do
+            if child:IsA("TextButton") then
+                child.BackgroundColor3 = Config.Background
+            end
+        end
+
+        TabButton.BackgroundColor3 = Config.Accent
+    end)
+end
+
+switchPage("Combat")
+
+print("Primordial Hub loaded successfully!")
