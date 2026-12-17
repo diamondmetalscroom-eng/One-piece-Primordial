@@ -2,17 +2,14 @@ local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Player = Players.LocalPlayer or Players.PlayerAdded:Wait()
 local Mouse = Player:GetMouse()
 
--- CONFIGURATION
 local Config = {
 	Theme = Color3.fromRGB(168, 85, 247),
 	Background = Color3.fromRGB(19, 19, 27),
 	Transparency = 0.05,
-
 	Keybinds = {
 		Hub = "RightShift",
 		ClickTP = "T",
@@ -40,7 +37,6 @@ local Highlights = {}
 local FinderHighlights = {}
 local SliderFills = {}
 
--- GUI
 local playerGui = Player:FindFirstChildOfClass("PlayerGui") or Player:WaitForChild("PlayerGui", 10)
 if not playerGui then
 	return
@@ -216,7 +212,6 @@ local function MakePage()
 	return page
 end
 
--- TITLE BAR
 local Title = Create("TextLabel", {
 	Size = UDim2.new(1, -90, 0, 42),
 	Position = UDim2.fromOffset(14, 3),
@@ -249,7 +244,6 @@ end, 28)
 Minimize.Size = UDim2.fromOffset(32, 28)
 Minimize.Position = UDim2.new(1, -78, 0, 8)
 
--- PAGES
 local Pages = {
 	Player = MakePage(),
 	Finder = MakePage(),
@@ -281,31 +275,11 @@ for _, name in ipairs({"Player", "Finder", "Settings"}) do
 	end, 38)
 end
 
--- ==========================================
--- UPGRADED MOVEMENT & COMPASS SYSTEM
--- ==========================================
-
 local MovementPage = Pages.Player
-
-local TreasureConfig = nil
-local okConfig, resultConfig = pcall(function()
-	local sharedFolder = ReplicatedStorage:FindFirstChild("Shared")
-	local configsFolder = sharedFolder and sharedFolder:FindFirstChild("Configs")
-	local treasureModule = configsFolder and configsFolder:FindFirstChild("TreasureConfig")
-	if treasureModule and treasureModule:IsA("ModuleScript") then
-		return require(treasureModule)
-	end
-	return nil
-end)
-if okConfig then
-	TreasureConfig = resultConfig
-end
-
 local FlightEnabled = false
 local WalkSpeedEnabled = false
 local WalkSpeed = 100
 local FlightSpeed = 80
-
 local FlightConnection
 local FlightObjects = {}
 
@@ -454,12 +428,7 @@ local function ApplyWalkSpeed()
 	end
 end
 
--- COMPASS TRACKER + NO-MOVE PULL / INTERACT
 local function FindCompass()
-	if not TreasureConfig or not TreasureConfig.Compasses then
-		return nil
-	end
-
 	local containers = {
 		Player.Character,
 		Player:FindFirstChildOfClass("Backpack")
@@ -468,7 +437,7 @@ local function FindCompass()
 	for _, container in ipairs(containers) do
 		if container then
 			for _, item in ipairs(container:GetChildren()) do
-				if item:IsA("Tool") and TreasureConfig.Compasses[item.Name] then
+				if item:IsA("Tool") and item.Name:lower():find("compass") then
 					return item
 				end
 			end
@@ -477,21 +446,18 @@ local function FindCompass()
 end
 
 local function GetCompassTarget()
-	if not TreasureConfig then
-		return nil, "TreasureConfig not found"
-	end
-
 	local compass = FindCompass()
 	if not compass then
 		return nil, "No compass found"
 	end
 
-	local target = compass:GetAttribute(TreasureConfig.TargetAttribute)
-	if typeof(target) ~= "Vector3" then
-		return nil, "Waiting for compass target"
+	for attrName, attrVal in pairs(compass:GetAttributes()) do
+		if typeof(attrVal) == "Vector3" then
+			return attrVal, nil, compass
+		end
 	end
 
-	return target, nil, compass
+	return nil, "No Vector3 target on compass"
 end
 
 local function TriggerNearbyPrompts(position, radius)
@@ -515,8 +481,6 @@ local function TriggerNearbyPrompts(position, radius)
 	end
 end
 
--- Pulls any unanchored/client-owned treasure/chest parts near target to the compass/player
--- without teleporting the player's character.
 local function PullTargetToCompass(target, compass)
 	local _, root = GetCharacter()
 	local anchorPos = target
@@ -664,7 +628,6 @@ MakeButton(MovementPage, "Toggle Compass Tracker Only", function()
 	end
 end)
 
--- PLAYER MANAGEMENT
 MakeLabel(Pages.Player, "PLAYER MANAGEMENT", 24)
 
 local SelectedLabel = MakeLabel(Pages.Player, "Selected: None", 22)
@@ -770,7 +733,6 @@ MakeButton(Pages.Player, "Next Player", function()
 	end
 end)
 
--- ESP
 local function ClearESP()
 	for _, highlight in pairs(Highlights) do
 		highlight:Destroy()
@@ -797,7 +759,6 @@ local function ApplyESP()
 	end
 end
 
--- FINDER
 local function ClearFinder()
 	for _, highlight in pairs(FinderHighlights) do
 		highlight:Destroy()
@@ -837,7 +798,6 @@ local function ScanObjects(kind)
 	return count
 end
 
--- FINDER PAGE
 MakeLabel(Pages.Finder, "OBJECT FINDER", 28)
 
 local FruitStatus = MakeLabel(Pages.Finder, "Fruits found: 0", 28)
@@ -852,7 +812,7 @@ local BossStatus = MakeLabel(Pages.Finder, "Bosses found: 0", 28)
 
 MakeButton(Pages.Finder, "Find Bosses", function()
 	local count = ScanObjects("Boss")
-	BossStatus.Text = "Bosses found: " .. count
+	BossStatus.Text = "Bosses found: 0"
 	Enabled.BossFinder = true
 end)
 
@@ -862,7 +822,6 @@ MakeButton(Pages.Finder, "Clear Finder Highlights", function()
 	BossStatus.Text = "Bosses found: 0"
 end)
 
--- SETTINGS PAGE
 MakeLabel(Pages.Settings, "KEYBIND SETTINGS", 28)
 
 local KeyButtons = {}
@@ -982,7 +941,6 @@ MakeButton(Pages.Settings, "Reset Theme", function()
 	TransparencyBox.Text = "5"
 end)
 
--- CLICK TELEPORT (with raycast fallback)
 local function IsHubClick()
 	local position = UIS:GetMouseLocation()
 	local objects = GuiService:GetGuiObjectsAtPosition(
@@ -1025,7 +983,6 @@ end
 
 Mouse.Button1Down:Connect(ClickTeleport)
 
--- KEYBIND HANDLER
 local function Toggle(action)
 	if action == "ClickTP" then
 		Enabled.ClickTP = not Enabled.ClickTP
@@ -1125,7 +1082,6 @@ UIS.InputBegan:Connect(function(input, processed)
 	end
 end)
 
--- KEEP ESP & STATES UPDATED
 Players.PlayerAdded:Connect(function()
 	if Enabled.ESP then
 		task.wait(1)
