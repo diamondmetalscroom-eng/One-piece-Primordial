@@ -286,7 +286,7 @@ local FlightObjects = {}
 local AutoCompassEnabled = false
 local AutoCompleteCompass = false
 local CompassConnection = nil
-local LastCompassAction = 0
+local LastCompassTP = 0
 
 local function GetCharacter()
 	local character = Player.Character
@@ -445,19 +445,72 @@ local function FindCompass()
 	end
 end
 
+local function ExtractPosition(val)
+	if typeof(val) == "Vector3" then
+		return val
+	elseif typeof(val) == "CFrame" then
+		return val.Position
+	elseif typeof(val) == "Instance" then
+		if val:IsA("BasePart") then
+			return val.Position
+		elseif val:IsA("Model") then
+			return val:GetPivot().Position
+		end
+	end
+	return nil
+end
+
 local function GetCompassTarget()
 	local compass = FindCompass()
 	if not compass then
 		return nil, "No compass found"
 	end
 
-	for attrName, attrVal in pairs(compass:GetAttributes()) do
-		if typeof(attrVal) == "Vector3" then
-			return attrVal, nil, compass
+	for _, holder in ipairs({compass, Player.Character, Player}) do
+		if holder then
+			for attrName, attrVal in pairs(holder:GetAttributes()) do
+				local lower = attrName:lower()
+				if lower:find("target") or lower:find("pos") or lower:find("goal") or lower:find("dest") or lower:find("treasure") or lower:find("island") then
+					local pos = ExtractPosition(attrVal)
+					if pos then
+						return pos, nil, compass
+					end
+				end
+			end
+			for _, attrVal in pairs(holder:GetAttributes()) do
+				local pos = ExtractPosition(attrVal)
+				if pos then
+					return pos, nil, compass
+				end
+			end
 		end
 	end
 
-	return nil, "No Vector3 target on compass"
+	for _, desc in ipairs(compass:GetDescendants()) do
+		if desc:IsA("Vector3Value") or desc:IsA("CFrameValue") then
+			local pos = ExtractPosition(desc.Value)
+			if pos then
+				return pos, nil, compass
+			end
+		elseif desc:IsA("ObjectValue") and desc.Value then
+			local pos = ExtractPosition(desc.Value)
+			if pos then
+				return pos, nil, compass
+			end
+		end
+	end
+
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		local n = obj.Name:lower()
+		if n:find("treasure") or n:find("compass") or n:find("waypoint") or n:find("beacon") then
+			local pos = ExtractPosition(obj)
+			if pos and not obj:IsDescendantOf(Player.Character) then
+				return pos, nil, compass
+			end
+		end
+	end
+
+	return nil, "No compass target found"
 end
 
 local function TriggerNearbyPrompts(position, radius)
@@ -481,35 +534,22 @@ local function TriggerNearbyPrompts(position, radius)
 	end
 end
 
-local function PullTargetToCompass(target, compass)
-	local _, root = GetCharacter()
-	local anchorPos = target
+local function TeleportToCompass(target)
+	local character, root = GetCharacter()
+	if not root then return end
 
-	if compass then
-		local handle = compass:FindFirstChild("Handle")
-		if handle and handle:IsA("BasePart") then
-			anchorPos = handle.Position
-		elseif root then
-			anchorPos = root.Position + root.CFrame.LookVector * 4
-		end
-	elseif root then
-		anchorPos = root.Position + root.CFrame.LookVector * 4
+	-- Raycast downward from above target so you land cleanly near the ground/target
+	local rayOrigin = target + Vector3.new(0, 35, 0)
+	local rayResult = workspace:Raycast(rayOrigin, Vector3.new(0, -120, 0))
+	local finalPos = rayResult and (rayResult.Position + Vector3.new(0, 3.5, 0)) or (target + Vector3.new(0, 3.5, 0))
+
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	if character and character.PrimaryPart then
+		character:PivotTo(CFrame.new(finalPos))
+	else
+		root.CFrame = CFrame.new(finalPos)
 	end
-
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and not obj.Anchored and not obj:IsDescendantOf(Player.Character) then
-			if (obj.Position - target).Magnitude <= 35 then
-				pcall(function()
-					obj.AssemblyLinearVelocity = Vector3.zero
-					obj.AssemblyAngularVelocity = Vector3.zero
-					obj.CFrame = CFrame.new(anchorPos + Vector3.new(0, 2, 0))
-				end)
-			end
-		end
-	end
-
-	TriggerNearbyPrompts(target, 35)
-	TriggerNearbyPrompts(anchorPos, 20)
 end
 
 local function StopAutoCompass()
@@ -568,7 +608,7 @@ local function StartAutoCompass()
 	CompassConnection = RunService.Heartbeat:Connect(function()
 		if not AutoCompassEnabled then return end
 
-		local target, message, compass = GetCompassTarget()
+		local target, message = GetCompassTarget()
 		if not target then
 			CompassStatus.Text = "Status: " .. message
 			CompassCoordinates.Text = "Destination: Unknown"
@@ -580,7 +620,7 @@ local function StartAutoCompass()
 		if not root then return end
 
 		local distance = (root.Position - target).Magnitude
-		CompassStatus.Text = AutoCompleteCompass and "Status: Pulling to Compass..." or "Status: Target Found"
+		CompassStatus.Text = AutoCompleteCompass and "Status: Auto-Completing..." or "Status: Target Found"
 		CompassCoordinates.Text = string.format(
 			"Destination: X %.1f | Y %.1f | Z %.1f",
 			target.X, target.Y, target.Z
@@ -590,29 +630,34 @@ local function StartAutoCompass()
 			distance
 		)
 
-		if AutoCompleteCompass and os.clock() - LastCompassAction > 0.75 then
-			LastCompassAction = os.clock()
-			PullTargetToCompass(target, compass)
+		if AutoCompleteCompass and os.clock() - LastCompassTP > 0.75 then
+			LastCompassTP = os.clock()
+			if distance > 6 then
+				TeleportToCompass(target)
+			end
+			TriggerNearbyPrompts(target, 25)
 		end
 	end)
 end
 
-MakeButton(MovementPage, "Pull to Compass Now", function()
-	local target, message, compass = GetCompassTarget()
+MakeButton(MovementPage, "TP to Compass Target Now", function()
+	local target, message = GetCompassTarget()
 	if not target then
 		CompassStatus.Text = "Status: " .. message
 		return
 	end
-	PullTargetToCompass(target, compass)
-	CompassStatus.Text = "Status: Pulled / Triggered (No TP)"
+	TeleportToCompass(target)
+	task.wait(0.15)
+	TriggerNearbyPrompts(target, 25)
+	CompassStatus.Text = "Status: Teleported to Target"
 end)
 
-local AutoCompleteBtn = MakeButton(MovementPage, "Auto-Pull Compass: OFF", function()
+local AutoCompleteBtn = MakeButton(MovementPage, "Auto-Complete Compass: OFF", function()
 	AutoCompleteCompass = not AutoCompleteCompass
 	if AutoCompleteCompass and not AutoCompassEnabled then
 		StartAutoCompass()
 	end
-	AutoCompleteBtn.Text = AutoCompleteCompass and "Auto-Pull Compass: ON" or "Auto-Pull Compass: OFF"
+	AutoCompleteBtn.Text = AutoCompleteCompass and "Auto-Complete Compass: ON" or "Auto-Complete Compass: OFF"
 end)
 
 MakeButton(MovementPage, "Toggle Compass Tracker Only", function()
@@ -623,7 +668,7 @@ MakeButton(MovementPage, "Toggle Compass Tracker Only", function()
 		CompassDistance.Text = "Distance: Unknown"
 	else
 		AutoCompleteCompass = false
-		AutoCompleteBtn.Text = "Auto-Pull Compass: OFF"
+		AutoCompleteBtn.Text = "Auto-Complete Compass: OFF"
 		StartAutoCompass()
 	end
 end)
