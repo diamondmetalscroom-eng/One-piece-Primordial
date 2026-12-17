@@ -1133,4 +1133,4 @@ end)
 Players.PlayerAdded:Connect(function()
 	if Enabled.ESP then
 		task.wait(1)
-		ApplyESP()
+		ApplyESP
