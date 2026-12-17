@@ -1,7 +1,3 @@
--- ONE PIECE LEGENDARY HUB
--- Standalone LocalScript
--- No external UI libraries required
-
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
