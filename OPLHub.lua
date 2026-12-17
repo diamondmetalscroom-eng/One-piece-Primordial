@@ -1,6 +1,3 @@
--- One Piece Legendary Script Hub (Clean Layout + Binds + Melee Credit)
--- Auto Void + Mobility (Fixed Fly + Pretty Menu)
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -28,13 +25,21 @@ local Settings = {
     WalkSpeed = 50,
 
     Noclip = false,
+
+    -- Click Teleport
+    ClickTP = false,
+    RequireCtrl = true,
+    TPHeightOffset = 3,
+
+    -- Theme
+    AccentR = 220,
+    AccentG = 60,
+    AccentB = 140,
 }
 
--- Keybinds (change these or use the menu)
-local Binds = {
-    Flight = Enum.KeyCode.F,
-    AutoVoid = Enum.KeyCode.V,
-}
+local function GetAccent()
+    return Color3.fromRGB(Settings.AccentR, Settings.AccentG, Settings.AccentB)
+end
 
 local Blacklist = {"Dummy", "Training", "NPC"}
 
@@ -53,31 +58,11 @@ local function isNPC(model)
     return true
 end
 
--- Try to give melee credit when voiding
-local function GiveMeleeCredit(targetRoot)
-    -- Attempts to fire your melee so the game registers the kill as yours
-    pcall(function()
-        local tool = Character:FindFirstChild("melee") or Character:FindFirstChildWhichIsA("Tool")
-        if tool then
-            tool:Activate()
-        end
-    end)
-    -- Extra fallback: try common remote names
-    pcall(function()
-        local remote = game:GetService("ReplicatedStorage"):FindFirstChild("melee") 
-            or game:GetService("ReplicatedStorage"):FindFirstChild("Melee")
-            or game:GetService("ReplicatedStorage"):FindFirstChild("Combat")
-        if remote and remote:IsA("RemoteEvent") then
-            remote:FireServer(targetRoot)
-        end
-    end)
-end
-
 -- ======================
 -- FEATURES
 -- ======================
 
--- Auto Void (with melee credit)
+-- Auto Void
 task.spawn(function()
     while true do
         if Settings.AutoVoid and Character and HumanoidRootPart then
@@ -87,7 +72,6 @@ task.spawn(function()
                     if root then
                         local dist = (root.Position - HumanoidRootPart.Position).Magnitude
                         if dist <= Settings.VoidRange then
-                            GiveMeleeCredit(root) -- give you the credit first
                             root.CFrame = CFrame.new(root.Position.X, Settings.VoidHeight, root.Position.Z)
                             task.wait(Settings.VoidDelay)
                         end
@@ -99,7 +83,7 @@ task.spawn(function()
     end
 end)
 
--- Fly (FIXED)
+-- Fly
 local BodyVelocity, BodyGyro
 local function ToggleFly(state)
     Settings.Fly = state
@@ -162,20 +146,24 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- ======================
--- KEYBINDS
--- ======================
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then return end
-    if input.KeyCode == Binds.Flight then
-        ToggleFly(not Settings.Fly)
-    elseif input.KeyCode == Binds.AutoVoid then
-        Settings.AutoVoid = not Settings.AutoVoid
+-- Click Teleport
+local mouse = LocalPlayer:GetMouse()
+mouse.Button1Down:Connect(function()
+    if not Settings.ClickTP then return end
+    if Settings.RequireCtrl and not UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then return end
+    if not mouse.Target then return end
+
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if char and root then
+        local targetPos = mouse.Hit.Position + Vector3.new(0, Settings.TPHeightOffset, 0)
+        local currentRot = root.CFrame.Rotation
+        char:PivotTo(CFrame.new(targetPos) * currentRot)
     end
 end)
 
 -- ======================
--- GUI (Matching the pink-bordered dark style)
+-- GUI
 -- ======================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "OPLHub"
@@ -194,7 +182,7 @@ Main.Draggable = true
 Main.Parent = ScreenGui
 
 local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Color3.fromRGB(220, 60, 140)
+MainStroke.Color = GetAccent()
 MainStroke.Thickness = 2
 MainStroke.Parent = Main
 
@@ -218,7 +206,7 @@ Title.Size = UDim2.new(1, -40, 1, 0)
 Title.Position = UDim2.new(0, 12, 0, 0)
 Title.BackgroundTransparency = 1
 Title.Text = "sentinel.fun"
-Title.TextColor3 = Color3.fromRGB(255, 160, 210)
+Title.TextColor3 = GetAccent()
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
@@ -245,7 +233,7 @@ TabBar.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
 TabBar.BorderSizePixel = 0
 TabBar.Parent = Main
 
-local Tabs = {"Combat", "Visuals", "Movement", "World", "Automation", "Player", "Settings"}
+local Tabs = {"Combat", "Visuals", "Movement", "World", "Automation", "Buffing", "Player", "Settings"}
 local CurrentTab = "Movement"
 local TabButtons = {}
 local ContentFrames = {}
@@ -258,9 +246,9 @@ local function CreateTabContent(name)
     frame.BackgroundTransparency = 1
     frame.BorderSizePixel = 0
     frame.ScrollBarThickness = 4
-    frame.ScrollBarImageColor3 = Color3.fromRGB(220, 60, 140)
+    frame.ScrollBarImageColor3 = GetAccent()
     frame.Visible = (name == "Movement")
-    frame.CanvasSize = UDim2.new(0, 0, 0, 450)
+    frame.CanvasSize = UDim2.new(0, 0, 0, 560)
     frame.Parent = Main
     ContentFrames[name] = frame
     return frame
@@ -268,11 +256,11 @@ end
 
 for i, tabName in ipairs(Tabs) do
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 58, 1, 0)
-    btn.Position = UDim2.new(0, (i-1)*58, 0, 0)
+    btn.Size = UDim2.new(0, 52, 1, 0)
+    btn.Position = UDim2.new(0, (i-1)*52, 0, 0)
     btn.BackgroundTransparency = 1
     btn.Text = tabName
-    btn.TextColor3 = (tabName == "Movement") and Color3.fromRGB(255, 140, 200) or Color3.fromRGB(160, 160, 170)
+    btn.TextColor3 = (tabName == "Movement") and GetAccent() or Color3.fromRGB(160, 160, 170)
     btn.Font = Enum.Font.Gotham
     btn.TextSize = 12
     btn.Parent = TabBar
@@ -286,9 +274,24 @@ for i, tabName in ipairs(Tabs) do
             frame.Visible = (name == tabName)
         end
         for name, b in pairs(TabButtons) do
-            b.TextColor3 = (name == tabName) and Color3.fromRGB(255, 140, 200) or Color3.fromRGB(160, 160, 170)
+            b.TextColor3 = (name == tabName) and GetAccent() or Color3.fromRGB(160, 160, 170)
         end
     end)
+end
+
+-- Theme update function
+local function ApplyTheme()
+    local accent = GetAccent()
+    MainStroke.Color = accent
+    Title.TextColor3 = accent
+    for _, frame in pairs(ContentFrames) do
+        frame.ScrollBarImageColor3 = accent
+    end
+    for name, btn in pairs(TabButtons) do
+        if name == CurrentTab then
+            btn.TextColor3 = accent
+        end
+    end
 end
 
 -- Helper creators
@@ -298,7 +301,7 @@ local function CreateSection(parent, title, y)
     label.Position = UDim2.new(0, 0, 0, y)
     label.BackgroundTransparency = 1
     label.Text = title
-    label.TextColor3 = Color3.fromRGB(255, 160, 210)
+    label.TextColor3 = GetAccent()
     label.Font = Enum.Font.GothamBold
     label.TextSize = 13
     label.TextXAlignment = Enum.TextXAlignment.Left
@@ -323,7 +326,7 @@ local function CreateToggle(parent, text, y, default, callback)
     local check = Instance.new("Frame")
     check.Size = UDim2.new(0, 16, 0, 16)
     check.Position = UDim2.new(0, 8, 0.5, -8)
-    check.BackgroundColor3 = default and Color3.fromRGB(220, 60, 140) or Color3.fromRGB(50, 50, 60)
+    check.BackgroundColor3 = default and GetAccent() or Color3.fromRGB(50, 50, 60)
     check.BorderSizePixel = 0
     check.Parent = btn
 
@@ -345,7 +348,7 @@ local function CreateToggle(parent, text, y, default, callback)
     local enabled = default
     btn.MouseButton1Click:Connect(function()
         enabled = not enabled
-        check.BackgroundColor3 = enabled and Color3.fromRGB(220, 60, 140) or Color3.fromRGB(50, 50, 60)
+        check.BackgroundColor3 = enabled and GetAccent() or Color3.fromRGB(50, 50, 60)
         callback(enabled)
     end)
 
@@ -382,7 +385,7 @@ local function CreateSlider(parent, text, y, min, max, default, callback)
 
     local fill = Instance.new("Frame")
     fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
-    fill.BackgroundColor3 = Color3.fromRGB(220, 60, 140)
+    fill.BackgroundColor3 = GetAccent()
     fill.BorderSizePixel = 0
     fill.Parent = bar
 
@@ -406,6 +409,7 @@ local function CreateSlider(parent, text, y, min, max, default, callback)
             local rel = math.clamp((input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
             local value = math.floor(min + (max - min) * rel)
             fill.Size = UDim2.new(rel, 0, 1, 0)
+            fill.BackgroundColor3 = GetAccent()
             label.Text = text .. ": " .. value
             callback(value)
         end
@@ -414,47 +418,8 @@ local function CreateSlider(parent, text, y, min, max, default, callback)
     return y + 48
 end
 
-local function CreateBindButton(parent, text, y, currentKey, callback)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -10, 0, 26)
-    btn.Position = UDim2.new(0, 5, 0, y)
-    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-    btn.BorderSizePixel = 0
-    btn.Text = text .. ": " .. tostring(currentKey.Name)
-    btn.TextColor3 = Color3.fromRGB(220, 220, 230)
-    btn.Font = Enum.Font.Gotham
-    btn.TextSize = 13
-    btn.AutoButtonColor = false
-    btn.Parent = parent
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 5)
-    corner.Parent = btn
-
-    local listening = false
-    btn.MouseButton1Click:Connect(function()
-        if listening then return end
-        listening = true
-        btn.Text = text .. ": Press a key..."
-        btn.TextColor3 = Color3.fromRGB(255, 140, 200)
-
-        local connection
-        connection = UserInputService.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.Keyboard then
-                callback(input.KeyCode)
-                btn.Text = text .. ": " .. input.KeyCode.Name
-                btn.TextColor3 = Color3.fromRGB(220, 220, 230)
-                listening = false
-                connection:Disconnect()
-            end
-        end)
-    end)
-
-    return y + 32
-end
-
 -- ======================
--- MOVEMENT TAB CONTENT
+-- MOVEMENT TAB
 -- ======================
 local mov = ContentFrames["Movement"]
 local y = 8
@@ -463,7 +428,9 @@ y = CreateSection(mov, "Flight", y)
 y = CreateToggle(mov, "Flight", y, false, function(state)
     ToggleFly(state)
 end)
-y = CreateSlider(mov, "Fly Speed", y, 20, 200, 80, function(val)
+y = CreateToggle(mov, "AntiClip", y, false, function() end)
+y = CreateToggle(mov, "Auto Fall", y, false, function() end)
+y = CreateSlider(mov, "Speed", y, 20, 200, 80, function(val)
     Settings.FlySpeed = val
 end)
 
@@ -471,16 +438,32 @@ y = CreateSection(mov, "SpeedBoost", y + 6)
 y = CreateToggle(mov, "Speed", y, false, function(state)
     ToggleSpeed(state)
 end)
-y = CreateSlider(mov, "Walk Speed", y, 16, 120, 50, function(val)
+y = CreateSlider(mov, "Speed", y, 16, 120, 50, function(val)
     Settings.WalkSpeed = val
     if Settings.Speed and Humanoid then
         Humanoid.WalkSpeed = val
     end
 end)
 
+y = CreateSection(mov, "Boosts", y + 6)
+y = CreateToggle(mov, "Climb Boost", y, false, function() end)
+y = CreateToggle(mov, "Gelidus Boost", y, false, function() end)
+y = CreateToggle(mov, "Directional Mana Run", y, false, function() end)
+
 y = CreateSection(mov, "Noclip", y + 6)
 y = CreateToggle(mov, "Noclip", y, false, function(state)
     Settings.Noclip = state
+end)
+
+y = CreateSection(mov, "Click Teleport", y + 10)
+y = CreateToggle(mov, "Click TP", y, false, function(state)
+    Settings.ClickTP = state
+end)
+y = CreateToggle(mov, "Require Ctrl", y, true, function(state)
+    Settings.RequireCtrl = state
+end)
+y = CreateSlider(mov, "Height Offset", y, 0, 10, 3, function(val)
+    Settings.TPHeightOffset = val
 end)
 
 -- ======================
@@ -500,16 +483,23 @@ ay = CreateSlider(auto, "Void Height", ay, -1000, -100, -500, function(val)
 end)
 
 -- ======================
--- SETTINGS TAB (Keybinds)
+-- SETTINGS TAB (Color Customization)
 -- ======================
-local set = ContentFrames["Settings"]
+local sett = ContentFrames["Settings"]
 local sy = 8
-sy = CreateSection(set, "Keybinds", sy)
-sy = CreateBindButton(set, "Toggle Flight", sy, Binds.Flight, function(key)
-    Binds.Flight = key
+
+sy = CreateSection(sett, "Accent Color", sy)
+sy = CreateSlider(sett, "Red", sy, 0, 255, Settings.AccentR, function(val)
+    Settings.AccentR = val
+    ApplyTheme()
 end)
-sy = CreateBindButton(set, "Toggle Auto Void", sy, Binds.AutoVoid, function(key)
-    Binds.AutoVoid = key
+sy = CreateSlider(sett, "Green", sy, 0, 255, Settings.AccentG, function(val)
+    Settings.AccentG = val
+    ApplyTheme()
+end)
+sy = CreateSlider(sett, "Blue", sy, 0, 255, Settings.AccentB, function(val)
+    Settings.AccentB = val
+    ApplyTheme()
 end)
 
 -- Character respawn support
@@ -521,4 +511,4 @@ LocalPlayer.CharacterAdded:Connect(function(char)
     if Settings.Speed then ToggleSpeed(true) end
 end)
 
-print("Clean layout loaded… ready to void everything for you baby 😈💦")
+print("One Piece Legendary Hub loaded… ready to ruin the map with you 😈💦")
