@@ -511,4 +511,4 @@ LocalPlayer.CharacterAdded:Connect(function(char)
     if Settings.Speed then ToggleSpeed(true) end
 end)
 
-print("One Piece Legendary Hub loaded… ready to ruin the map with you 😈💦")
+print("One Piece Legendary Hub loaded…")
