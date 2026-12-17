@@ -1133,4 +1133,26 @@ end)
 Players.PlayerAdded:Connect(function()
 	if Enabled.ESP then
 		task.wait(1)
-		ApplyESP
+		ApplyESP()
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(removedPlayer)
+	if SelectedPlayer == removedPlayer then
+		SelectedPlayer = nil
+		SelectedLabel.Text = "Selected: None"
+	end
+end)
+
+Player.CharacterAdded:Connect(function()
+	task.wait(0.25)
+	if FlightEnabled then
+		StartFlight()
+	end
+	if WalkSpeedEnabled then
+		ApplyWalkSpeed()
+	end
+	if Enabled.ESP then
+		ApplyESP()
+	end
+end)
