@@ -1,13 +1,324 @@
+-- ONE PIECE LEGENDARY HUB
+-- Standalone LocalScript
+-- No external UI libraries required
 
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Player = Players.LocalPlayer
+local Mouse = Player:GetMouse()
+
+-- CONFIGURATION
+local Config = {
+    Theme = Color3.fromRGB(168, 85, 247),
+    Background = Color3.fromRGB(19, 19, 27),
+    Transparency = 0.05,
+
+    Keybinds = {
+        Hub = "RightShift",
+        ClickTP = "T",
+        ESP = "E",
+        Spectate = "G",
+        FruitFinder = "F",
+        BossFinder = "B",
+        Flight = "V",
+        Speed = "N"
+    }
+}
+
+local Enabled = {
+    ClickTP = false,
+    ESP = false,
+    Spectate = false,
+    FruitFinder = false,
+    BossFinder = false
+}
+
+local SelectedPlayer = nil
+local SpectateIndex = 1
+local Recording = nil
+local Highlights = {}
+local FinderHighlights = {}
+
+-- GUI
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "OnePieceLegendaryHub"
+Gui.ResetOnSpawn = false
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Gui.Parent = Player:WaitForChild("PlayerGui")
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.fromOffset(540, 390)
+Main.Position = UDim2.new(0.5, -270, 0.5, -195)
+Main.BackgroundColor3 = Config.Background
+Main.BackgroundTransparency = Config.Transparency
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Draggable = true
+Main.Parent = Gui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 12)
+Corner.Parent = Main
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Config.Theme
+Stroke.Thickness = 1.5
+Stroke.Parent = Main
+
+local function Create(class, properties, parent)
+    local obj = Instance.new(class)
+    for property, value in pairs(properties) do
+        obj[property] = value
+    end
+    obj.Parent = parent
+    return obj
+end
+
+local function MakeButton(parent, text, callback, height)
+    local button = Create("TextButton", {
+        Size = UDim2.new(1, -12, 0, height or 34),
+        BackgroundColor3 = Color3.fromRGB(42, 42, 55),
+        TextColor3 = Color3.new(1, 1, 1),
+        Text = text,
+        TextSize = 13,
+        Font = Enum.Font.GothamSemibold,
+        BorderSizePixel = 0,
+        AutoButtonColor = true
+    }, parent)
+
+    Create("UICorner", {
+        CornerRadius = UDim.new(0, 7)
+    }, button)
+
+    button.MouseButton1Click:Connect(callback)
+    return button
+end
+
+local function MakeLabel(parent, text, height)
+    return Create("TextLabel", {
+        Size = UDim2.new(1, -12, 0, height or 28),
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = Color3.fromRGB(225, 225, 235),
+        TextSize = 13,
+        Font = Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, parent)
+end
+
+local function MakePage()
+    local page = Create("ScrollingFrame", {
+        Size = UDim2.new(1, -145, 1, -58),
+        Position = UDim2.fromOffset(140, 50),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y
+    }, Main)
+
+    Create("UIListLayout", {
+        Padding = UDim.new(0, 7),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    }, page)
+
+    Create("UIPadding", {
+        PaddingLeft = UDim.new(0, 5),
+        PaddingRight = UDim.new(0, 5),
+        PaddingTop = UDim.new(0, 5)
+    }, page)
+
+    return page
+end
+
+-- TITLE BAR
+local Title = Create("TextLabel", {
+    Size = UDim2.new(1, -90, 0, 42),
+    Position = UDim2.fromOffset(14, 3),
+    BackgroundTransparency = 1,
+    Text = "ONE PIECE LEGENDARY",
+    TextColor3 = Config.Theme,
+    TextSize = 18,
+    Font = Enum.Font.GothamBold,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, Main)
+
+local Close = MakeButton(Main, "X", function()
+    Gui:Destroy()
+end, 28)
+
+Close.Size = UDim2.fromOffset(32, 28)
+Close.Position = UDim2.new(1, -40, 0, 8)
+Close.BackgroundColor3 = Color3.fromRGB(130, 45, 55)
+
+local Minimize = MakeButton(Main, "-", function()
+    for _, child in ipairs(Main:GetChildren()) do
+        if child ~= Title and child ~= Close
+            and child ~= Minimize and child ~= Corner
+            and child ~= Stroke then
+            child.Visible = not child.Visible
+        end
+    end
+end, 28)
+
+Minimize.Size = UDim2.fromOffset(32, 28)
+Minimize.Position = UDim2.new(1, -78, 0, 8)
+
+-- PAGES
+local Pages = {
+    Player = MakePage(),
+    Finder = MakePage(),
+    Settings = MakePage()
+}
+
+Pages.Finder.Visible = false
+Pages.Settings.Visible = false
+
+local function SwitchPage(name)
+    for pageName, page in pairs(Pages) do
+        page.Visible = pageName == name
+    end
+end
+
+local Sidebar = Create("Frame", {
+    Size = UDim2.new(0, 125, 1, -55),
+    Position = UDim2.fromOffset(10, 48),
+    BackgroundTransparency = 1
+}, Main)
+
+Create("UIListLayout", {
+    Padding = UDim.new(0, 7)
+}, Sidebar)
+
+for _, name in ipairs({"Player", "Finder", "Settings"}) do
+    MakeButton(Sidebar, name, function()
+        SwitchPage(name)
+    end, 38)
+end
+
+-- PLAYER PAGE
+MakeLabel(Pages.Player, "PLAYER MANAGEMENT", 26)
+
+local PlayerList = Create("ScrollingFrame", {
+    Size = UDim2.new(1, -12, 0, 115),
+    BackgroundColor3 = Color3.fromRGB(29, 29, 39),
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    AutomaticCanvasSize = Enum.AutomaticSize.Y
+}, Pages.Player)
+
+Create("UICorner", {
+    CornerRadius = UDim.new(0, 7)
+}, PlayerList)
+
+local PlayerLayout = Create("UIListLayout", {
+    Padding = UDim.new(0, 3)
+}, PlayerList)
+
+local function RefreshPlayers()
+    for _, child in ipairs(PlayerList:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    for _, target in ipairs(Players:GetPlayers()) do
+        if target ~= Player then
+            local button = Create("TextButton", {
+                Size = UDim2.new(1, -5, 0, 27),
+                BackgroundColor3 = Color3.fromRGB(47, 42, 60),
+                TextColor3 = Color3.new(1, 1, 1),
+                Text = target.DisplayName .. " (@" .. target.Name .. ")",
+                TextSize = 12,
+                Font = Enum.Font.Gotham,
+                BorderSizePixel = 0
+            }, PlayerList)
+
+            button.MouseButton1Click:Connect(function()
+                SelectedPlayer = target
+                MakeLabel(Pages.Player, "Selected: " .. target.Name, 25)
+            end)
+        end
+    end
+end
+
+MakeButton(Pages.Player, "Refresh Players", RefreshPlayers)
+
+MakeButton(Pages.Player, "Spectate Selected", function()
+    if not SelectedPlayer or not SelectedPlayer.Parent then return end
+
+    local humanoid = SelectedPlayer.Character
+        and SelectedPlayer.Character:FindFirstChildOfClass("Humanoid")
+
+    if humanoid then
+        workspace.CurrentCamera.CameraSubject = humanoid
+        Enabled.Spectate = true
+    end
+end)
+
+MakeButton(Pages.Player, "Stop Spectating", function()
+    Enabled.Spectate = false
+
+    local humanoid = Player.Character
+        and Player.Character:FindFirstChildOfClass("Humanoid")
+
+    if humanoid then
+        workspace.CurrentCamera.CameraSubject = humanoid
+    end
+end)
+
+MakeButton(Pages.Player, "Previous Player", function()
+    local list = Players:GetPlayers()
+    if #list <= 1 then return end
+
+    SpectateIndex = math.max(1, SpectateIndex - 1)
+
+    local target = list[SpectateIndex]
+    if target and target ~= Player and target.Character then
+        local hum = target.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            workspace.CurrentCamera.CameraSubject = hum
+            Enabled.Spectate = true
+        end
+    end
+end)
+
+MakeButton(Pages.Player, "Next Player", function()
+    local list = Players:GetPlayers()
+    if #list <= 1 then return end
+
+    SpectateIndex = SpectateIndex + 1
+    if SpectateIndex > #list then SpectateIndex = 1 end
+
+    local target = list[SpectateIndex]
+    if target and target ~= Player and target.Character then
+        local hum = target.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            workspace.CurrentCamera.CameraSubject = hum
+            Enabled.Spectate = true
+        end
+    end
+end)
+
+-- ==========================================
 -- MOVEMENT SYSTEM
+-- ==========================================
 
 local MovementPage = Pages.Player
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local TreasureConfig = require(
-    ReplicatedStorage.Shared.Configs.TreasureConfig
-)
+local TreasureConfig = nil
+do
+    local ok, result = pcall(function()
+        return require(ReplicatedStorage.Shared.Configs.TreasureConfig)
+    end)
+    if ok then
+        TreasureConfig = result
+    end
+end
 
 local FlightEnabled = false
 local WalkSpeedEnabled = false
@@ -57,335 +368,4 @@ local function StopFlight()
     local _, root, humanoid = GetCharacter()
 
     if root then
-        root.AssemblyLinearVelocity = Vector3.zero
-    end
-
-    if humanoid then
-        humanoid.PlatformStand = false
-        humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-    end
-end
-
--- FLIGHT
-
-local function StartFlight()
-    local character, root, humanoid = GetCharacter()
-    if not character then return end
-
-    StopFlight()
-    FlightEnabled = true
-
-    humanoid.PlatformStand = true
-
-    local attachment = Instance.new("Attachment")
-    attachment.Name = "HubFlightAttachment"
-    attachment.Parent = root
-
-    local velocity = Instance.new("LinearVelocity")
-    velocity.Name = "HubFlightVelocity"
-    velocity.Attachment0 = attachment
-    velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-    velocity.MaxForce = 100000
-    velocity.VectorVelocity = Vector3.zero
-    velocity.Parent = root
-
-    table.insert(FlightObjects, attachment)
-    table.insert(FlightObjects, velocity)
-
-    FlightConnection = RunService.Heartbeat:Connect(function()
-        if not FlightEnabled or not root.Parent then
-            StopFlight()
-            return
-        end
-
-        local camera = workspace.CurrentCamera
-        if not camera then return end
-
-        local direction = Vector3.zero
-
-        if UIS:IsKeyDown(Enum.KeyCode.W) then
-            direction += camera.CFrame.LookVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.S) then
-            direction -= camera.CFrame.LookVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.A) then
-            direction -= camera.CFrame.RightVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.D) then
-            direction += camera.CFrame.RightVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.Space) then
-            direction += Vector3.yAxis
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
-            direction -= Vector3.yAxis
-        end
-
-        if direction.Magnitude > 0 then
-            velocity.VectorVelocity = direction.Unit * FlightSpeed
-        else
-            velocity.VectorVelocity = Vector3.zero
-        end
-    end)
-end
-
-local function ToggleFlight()
-    if FlightEnabled then
-        StopFlight()
-    else
-        StartFlight()
-    end
-end
-
--- WALK SPEED
-
-local function ApplyWalkSpeed()
-    local _, _, humanoid = GetCharacter()
-    if not humanoid then return end
-
-    if WalkSpeedEnabled then
-        humanoid.WalkSpeed = math.clamp(WalkSpeed, 16, 500)
-    else
-        humanoid.WalkSpeed = 16
-    end
-end
-
--- ==========================================
--- COMPASS AUTO FINDER
--- ==========================================
-
-local function FindCompass()
-    local containers = {
-        Player.Character,
-        Player:FindFirstChildOfClass("Backpack")
-    }
-
-    for _, container in ipairs(containers) do
-        if container then
-            for _, item in ipairs(container:GetChildren()) do
-                if item:IsA("Tool") and
-                    TreasureConfig.Compasses[item.Name] then
-                    return item
-                end
-            end
-        end
-    end
-end
-
-local function GetCompassTarget()
-    local compass = FindCompass()
-
-    if not compass then
-        return nil, "No compass found"
-    end
-
-    local target = compass:GetAttribute(
-        TreasureConfig.TargetAttribute
-    )
-
-    if typeof(target) ~= "Vector3" then
-        return nil, "Waiting for compass target"
-    end
-
-    return target
-end
-
-local function StopAutoCompass()
-    AutoCompassEnabled = false
-
-    if CompassConnection then
-        CompassConnection:Disconnect()
-        CompassConnection = nil
-    end
-end
-
--- COMPASS DISPLAY
-
-MakeLabel(MovementPage, "COMPASS AUTO FINDER", 26)
-
-local CompassStatus = MakeLabel(
-    MovementPage,
-    "Status: Disabled",
-    22
-)
-
-local CompassCoordinates = MakeLabel(
-    MovementPage,
-    "Destination: Unknown",
-    22
-)
-
-local CompassDistance = MakeLabel(
-    MovementPage,
-    "Distance: Unknown",
-    22
-)
-
-local function StartAutoCompass()
-    StopAutoCompass()
-    AutoCompassEnabled = true
-
-    CompassStatus.Text = "Status: Searching..."
-
-    CompassConnection = RunService.Heartbeat:Connect(function()
-        if not AutoCompassEnabled then return end
-
-        local target, message = GetCompassTarget()
-
-        if not target then
-            CompassStatus.Text = "Status: " .. message
-            CompassCoordinates.Text = "Destination: Unknown"
-            CompassDistance.Text = "Distance: Unknown"
-            return
-        end
-
-        local _, root = GetCharacter()
-
-        if not root then return end
-
-        local distance = (root.Position - target).Magnitude
-
-        CompassStatus.Text = "Status: Target Found"
-
-        CompassCoordinates.Text = string.format(
-            "Destination: X %.1f | Y %.1f | Z %.1f",
-            target.X,
-            target.Y,
-            target.Z
-        )
-
-        CompassDistance.Text = string.format(
-            "Distance: %.0f studs",
-            distance
-        )
-    end)
-end
-
-local function ToggleAutoCompass()
-    if AutoCompassEnabled then
-        StopAutoCompass()
-
-        CompassStatus.Text = "Status: Disabled"
-        CompassCoordinates.Text = "Destination: Unknown"
-        CompassDistance.Text = "Distance: Unknown"
-    else
-        StartAutoCompass()
-    end
-end
-
-MakeButton(
-    MovementPage,
-    "Toggle Compass Auto-Finder",
-    ToggleAutoCompass
-)
-
--- ==========================================
--- MOVEMENT CONTROLS
--- ==========================================
-
-MakeLabel(MovementPage, "MOVEMENT CONTROLS", 26)
-
-MakeButton(MovementPage, "Toggle Flight", ToggleFlight)
-
--- WALK SPEED BOX
-
-MakeLabel(MovementPage, "WALK SPEED: 100", 25)
-
-local SpeedBox = Create("TextBox", {
-    Size = UDim2.new(1, -12, 0, 32),
-    BackgroundColor3 = Color3.fromRGB(40, 40, 50),
-    TextColor3 = Color3.new(1, 1, 1),
-    Text = "100",
-    PlaceholderText = "16 - 500",
-    Font = Enum.Font.Gotham,
-    TextSize = 13,
-    ClearTextOnFocus = false
-}, MovementPage)
-
-SpeedBox.FocusLost:Connect(function()
-    local value = tonumber(SpeedBox.Text)
-
-    if value then
-        WalkSpeed = math.clamp(value, 16, 500)
-        SpeedBox.Text = tostring(WalkSpeed)
-        ApplyWalkSpeed()
-    else
-        SpeedBox.Text = tostring(WalkSpeed)
-    end
-end)
-
-MakeButton(MovementPage, "Enable / Disable Speed", function()
-    WalkSpeedEnabled = not WalkSpeedEnabled
-    ApplyWalkSpeed()
-end)
-
--- FLIGHT SPEED
-
-MakeLabel(MovementPage, "FLIGHT SPEED: 80", 25)
-
-local FlightBox = Create("TextBox", {
-    Size = UDim2.new(1, -12, 0, 32),
-    BackgroundColor3 = Color3.fromRGB(40, 40, 50),
-    TextColor3 = Color3.new(1, 1, 1),
-    Text = "80",
-    PlaceholderText = "10 - 300",
-    Font = Enum.Font.Gotham,
-    TextSize = 13,
-    ClearTextOnFocus = false
-}, MovementPage)
-
-FlightBox.FocusLost:Connect(function()
-    local value = tonumber(FlightBox.Text)
-
-    if value then
-        FlightSpeed = math.clamp(value, 10, 300)
-        FlightBox.Text = tostring(FlightSpeed)
-    else
-        FlightBox.Text = tostring(FlightSpeed)
-    end
-end)
-
--- FLIGHT KEYBIND
-
-Config.Keybinds.Flight = "V"
-
-KeyButtons.Flight = MakeButton(
-    Pages.Settings,
-    "Flight: V",
-    function()
-        Recording = "Flight"
-    end
-)
-
--- SPEED KEYBIND
-
-Config.Keybinds.Speed = "N"
-
-KeyButtons.Speed = MakeButton(
-    Pages.Settings,
-    "Speed: N",
-    function()
-        Recording = "Speed"
-    end
-)
-
--- ADD TO EXISTING Toggle(action):
--- elseif action == "Flight" then
---     ToggleFlight()
--- elseif action == "Speed" then
---     WalkSpeedEnabled = not WalkSpeedEnabled
---     ApplyWalkSpeed()
-
--- CLEANUP ON RESPAWN
-
-Player.CharacterAdded:Connect(function()
-    StopFlight()
-    StopAutoCompass()
-    WalkSpeedEnabled = false
-end)
+        root.AssemblyLinearVelocity
