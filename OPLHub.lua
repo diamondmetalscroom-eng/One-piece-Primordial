@@ -1,7 +1,7 @@
 
 -- MOVEMENT SYSTEM
 
-local MovementPage = Pages and Pages.Player
+local MovementPage = Pages.Player
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
