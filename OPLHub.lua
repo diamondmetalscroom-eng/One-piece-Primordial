@@ -3,14 +3,26 @@
 
 local MovementPage = Pages.Player
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local TreasureConfig = require(
+    ReplicatedStorage.Shared.Configs.TreasureConfig
+)
+
 local FlightEnabled = false
 local WalkSpeedEnabled = false
-
 local WalkSpeed = 100
 local FlightSpeed = 80
 
 local FlightConnection
 local FlightObjects = {}
+
+-- COMPASS VARIABLES
+
+local AutoCompassEnabled = false
+local CompassConnection = nil
+
+-- CHARACTER
 
 local function GetCharacter()
     local character = Player.Character
@@ -23,6 +35,8 @@ local function GetCharacter()
 
     return character, root, humanoid
 end
+
+-- FLIGHT CLEANUP
 
 local function StopFlight()
     FlightEnabled = false
@@ -51,6 +65,8 @@ local function StopFlight()
         humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
     end
 end
+
+-- FLIGHT
 
 local function StartFlight()
     local character, root, humanoid = GetCharacter()
@@ -112,8 +128,7 @@ local function StartFlight()
         end
 
         if direction.Magnitude > 0 then
-            velocity.VectorVelocity =
-                direction.Unit * FlightSpeed
+            velocity.VectorVelocity = direction.Unit * FlightSpeed
         else
             velocity.VectorVelocity = Vector3.zero
         end
@@ -128,6 +143,8 @@ local function ToggleFlight()
     end
 end
 
+-- WALK SPEED
+
 local function ApplyWalkSpeed()
     local _, _, humanoid = GetCharacter()
     if not humanoid then return end
@@ -139,13 +156,144 @@ local function ApplyWalkSpeed()
     end
 end
 
--- FLIGHT BUTTON
+-- ==========================================
+-- COMPASS AUTO FINDER
+-- ==========================================
+
+local function FindCompass()
+    local containers = {
+        Player.Character,
+        Player:FindFirstChildOfClass("Backpack")
+    }
+
+    for _, container in ipairs(containers) do
+        if container then
+            for _, item in ipairs(container:GetChildren()) do
+                if item:IsA("Tool") and
+                    TreasureConfig.Compasses[item.Name] then
+                    return item
+                end
+            end
+        end
+    end
+end
+
+local function GetCompassTarget()
+    local compass = FindCompass()
+
+    if not compass then
+        return nil, "No compass found"
+    end
+
+    local target = compass:GetAttribute(
+        TreasureConfig.TargetAttribute
+    )
+
+    if typeof(target) ~= "Vector3" then
+        return nil, "Waiting for compass target"
+    end
+
+    return target
+end
+
+local function StopAutoCompass()
+    AutoCompassEnabled = false
+
+    if CompassConnection then
+        CompassConnection:Disconnect()
+        CompassConnection = nil
+    end
+end
+
+-- COMPASS DISPLAY
+
+MakeLabel(MovementPage, "COMPASS AUTO FINDER", 26)
+
+local CompassStatus = MakeLabel(
+    MovementPage,
+    "Status: Disabled",
+    22
+)
+
+local CompassCoordinates = MakeLabel(
+    MovementPage,
+    "Destination: Unknown",
+    22
+)
+
+local CompassDistance = MakeLabel(
+    MovementPage,
+    "Distance: Unknown",
+    22
+)
+
+local function StartAutoCompass()
+    StopAutoCompass()
+    AutoCompassEnabled = true
+
+    CompassStatus.Text = "Status: Searching..."
+
+    CompassConnection = RunService.Heartbeat:Connect(function()
+        if not AutoCompassEnabled then return end
+
+        local target, message = GetCompassTarget()
+
+        if not target then
+            CompassStatus.Text = "Status: " .. message
+            CompassCoordinates.Text = "Destination: Unknown"
+            CompassDistance.Text = "Distance: Unknown"
+            return
+        end
+
+        local _, root = GetCharacter()
+
+        if not root then return end
+
+        local distance = (root.Position - target).Magnitude
+
+        CompassStatus.Text = "Status: Target Found"
+
+        CompassCoordinates.Text = string.format(
+            "Destination: X %.1f | Y %.1f | Z %.1f",
+            target.X,
+            target.Y,
+            target.Z
+        )
+
+        CompassDistance.Text = string.format(
+            "Distance: %.0f studs",
+            distance
+        )
+    end)
+end
+
+local function ToggleAutoCompass()
+    if AutoCompassEnabled then
+        StopAutoCompass()
+
+        CompassStatus.Text = "Status: Disabled"
+        CompassCoordinates.Text = "Destination: Unknown"
+        CompassDistance.Text = "Distance: Unknown"
+    else
+        StartAutoCompass()
+    end
+end
+
+MakeButton(
+    MovementPage,
+    "Toggle Compass Auto-Finder",
+    ToggleAutoCompass
+)
+
+-- ==========================================
+-- MOVEMENT CONTROLS
+-- ==========================================
 
 MakeLabel(MovementPage, "MOVEMENT CONTROLS", 26)
 
 MakeButton(MovementPage, "Toggle Flight", ToggleFlight)
 
--- SPEED SLIDER
+-- WALK SPEED BOX
 
 MakeLabel(MovementPage, "WALK SPEED: 100", 25)
 
@@ -204,7 +352,9 @@ FlightBox.FocusLost:Connect(function()
 end)
 
 -- FLIGHT KEYBIND
+
 Config.Keybinds.Flight = "V"
+
 KeyButtons.Flight = MakeButton(
     Pages.Settings,
     "Flight: V",
@@ -214,7 +364,9 @@ KeyButtons.Flight = MakeButton(
 )
 
 -- SPEED KEYBIND
+
 Config.Keybinds.Speed = "N"
+
 KeyButtons.Speed = MakeButton(
     Pages.Settings,
     "Speed: N",
@@ -223,7 +375,7 @@ KeyButtons.Speed = MakeButton(
     end
 )
 
--- ADD TO YOUR EXISTING Toggle(action) FUNCTION:
+-- ADD TO EXISTING Toggle(action):
 -- elseif action == "Flight" then
 --     ToggleFlight()
 -- elseif action == "Speed" then
@@ -231,7 +383,9 @@ KeyButtons.Speed = MakeButton(
 --     ApplyWalkSpeed()
 
 -- CLEANUP ON RESPAWN
+
 Player.CharacterAdded:Connect(function()
     StopFlight()
+    StopAutoCompass()
     WalkSpeedEnabled = false
 end)
